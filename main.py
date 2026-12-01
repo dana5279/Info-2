@@ -1,5 +1,3 @@
-
-
 import heapq
 import itertools
 import json
@@ -7,33 +5,34 @@ import os
 import struct
 from collections import Counter
 
-OTHERS = "OTHERS"  
+OTHERS = "OTHERS"
 
-INPUT_FILE = "input.txt"             
-COMPRESSED_FILE = "compressed.bin"   
-DECOMPRESSED_FILE = "decompressed.txt"  
+INPUT_FILE = "input.txt"
+COMPRESSED_FILE = "compressed.bin"
+DECOMPRESSED_FILE = "decompressed.txt"
+
 
 def build_huffman_codes(freqs):
     """freqs: {symbol: count}  ->  {symbol: '0101'} (standard Huffman)."""
-    if len(freqs) == 1:                      
+    if len(freqs) == 1:
         return {next(iter(freqs)): "0"}
 
-    tie = itertools.count()                  
+    tie = itertools.count()
     heap = [(c, next(tie), s) for s, c in freqs.items()]
     heapq.heapify(heap)
 
     while len(heap) > 1:
-        c1, _, left = heapq.heappop(heap)    
+        c1, _, left = heapq.heappop(heap)
         c2, _, right = heapq.heappop(heap)
         heapq.heappush(heap, (c1 + c2, next(tie), (left, right)))
 
     codes = {}
 
     def walk(node, path):
-        if isinstance(node, tuple):          
+        if isinstance(node, tuple):
             walk(node[0], path + "0")
             walk(node[1], path + "1")
-        else:                                
+        else:
             codes[node] = path
 
     walk(heap[0][2], "")
@@ -54,15 +53,12 @@ def compress(in_path, out_path, limit):
     if others:
         tree_freqs[OTHERS] = sum(counts[s] for s in others)
 
-   
     codes = build_huffman_codes(tree_freqs) if tree_freqs else {}
 
-   
     width = (len(others) - 1).bit_length() if others else 0
     orig_code = {s: format(i, "0{}b".format(width)) if width else ""
                  for i, s in enumerate(others)}
 
-   
     full_code = {}
     for s in frequent:
         full_code[s] = codes[s]
@@ -70,8 +66,8 @@ def compress(in_path, out_path, limit):
         full_code[s] = codes[OTHERS] + orig_code[s]
 
     out = bytearray()
-    acc = 0          
-    nbits = 0        
+    acc = 0
+    nbits = 0
     total_bits = 0
     for b in data:
         code = full_code[b]
@@ -86,7 +82,6 @@ def compress(in_path, out_path, limit):
     if nbits:
         out.append((acc << padding) & 0xFF)
 
-    
     header = {
         "symbols": total,
         "padding": padding,
@@ -98,10 +93,9 @@ def compress(in_path, out_path, limit):
     header_bytes = json.dumps(header).encode("utf-8")
 
     with open(out_path, "wb") as f:
-        f.write(struct.pack(">I", len(header_bytes)))       
+        f.write(struct.pack(">I", len(header_bytes)))
         f.write(header_bytes)
         f.write(out)
-
 
     print("Limit:", limit)
     print("Symbol  Prob     Code")
@@ -114,7 +108,6 @@ def compress(in_path, out_path, limit):
     print("Original size  :", total * 8, "bits")
     print("Compressed bits:", total_bits, "(+ header", len(header_bytes) + 4, "bytes)")
     print("Written to     :", out_path)
-
 
 
 def decompress(in_path, out_path):
@@ -159,19 +152,6 @@ def decompress(in_path, out_path):
     print("Written to     :", out_path)
 
 
-
-def read_text():
-    """Read several lines from the user until an empty line is entered."""
-    print("Type your text. Press Enter on an empty line to finish:")
-    lines = []
-    while True:
-        line = input()
-        if line == "":
-            break
-        lines.append(line)
-    return "\n".join(lines)
-
-
 def read_limit():
     raw = input("Minimum limit of symbol probability (default 0.05): ").strip()
     if not raw:
@@ -195,15 +175,15 @@ def main():
         choice = input("Choose: ").strip()
 
         if choice == "1":
-            text = read_text()
-            if not text:
-                print("Nothing to compress.")
+            path = input("Input file (default {}): ".format(INPUT_FILE)).strip() or INPUT_FILE
+            if not os.path.exists(path):
+                print("File", path, "not found.")
                 continue
-            with open(INPUT_FILE, "w", encoding="utf-8") as f:
-                f.write(text)
-            print("Saved your text to", INPUT_FILE)
+            if os.path.getsize(path) == 0:
+                print("Input file is empty, nothing to compress.")
+                continue
             limit = read_limit()
-            compress(INPUT_FILE, COMPRESSED_FILE, limit)
+            compress(path, COMPRESSED_FILE, limit)
 
         elif choice == "2":
             if not os.path.exists(COMPRESSED_FILE):
